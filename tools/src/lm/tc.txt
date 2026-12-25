@@ -26,7 +26,7 @@
 事故後
 事變後
 二戰後
-于後
+於後
 五年後
 仆後
 今後
@@ -112,7 +112,7 @@
 後不退
 後世
 後乘車
-後于
+後於
 後人
 後仍
 後代
@@ -558,6 +558,8 @@
 龍後
 發出後
 個
+于右任
+於
 
 # Imported from OpenCC
 # https://github.com/BYVoid/OpenCC/blob/1a06fa49541db0e24bebd6a314e4500957b28ad2/data/dictionary/STCharacters.txt
