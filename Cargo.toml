@@ -31,6 +31,7 @@ rust-version = "1.95.0"
 license = "LGPL-2.1-or-later"
 
 [workspace.dependencies]
+bstr = "1.13.1"
 chewing = { path = ".", version = "0.14.0-alpha.1" }
 chewing_capi = { path = "./capi", version = "0.14.0-alpha.1" }
 env_logger = { version = "0.11.0", default-features = false, features = ["auto-color"] }
@@ -38,7 +39,7 @@ log = "0.4.0"
 tempfile = "3.10.1"
 
 [dependencies]
-bstr = "1.13.1"
+bstr = { workspace = true }
 der = { version = "0.7.7", features = ["std"] }
 log = { workspace = true }
 scoped-error = "0.1.5"

@@ -54,7 +54,7 @@ pub(crate) struct DictCreateStringTable {
 #[derive(Subcommand)]
 pub(crate) enum Lm {
     /// Clean-up input to prepare for training
-    Clean,
+    Clean(LmClean),
     /// Create binary language model from ARPA file
     Compile(LmCompile),
     /// Segment a string
@@ -65,6 +65,12 @@ pub(crate) enum Lm {
     Prepare(LmPrepare),
     /// Evaluate the conversion accuracy of a model
     Eval(LmEval),
+}
+
+#[derive(Args)]
+pub(crate) struct LmClean {
+    /// Path to the words list (static_words.txt)
+    pub(crate) words_txt: PathBuf,
 }
 
 #[derive(Args)]

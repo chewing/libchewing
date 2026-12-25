@@ -151,6 +151,7 @@ version = "0.14.0-rc.3"
 dependencies = [
  "aho-corasick",
  "anyhow",
+ "bstr",
  "chewing",
  "clap",
  "clap_mangen",

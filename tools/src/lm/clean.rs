@@ -1,10 +1,13 @@
 use std::{
     io::{BufRead, Write, stdin, stdout},
+    path::Path,
     thread,
 };
 
 use aho_corasick::{AhoCorasick, MatchKind};
 use anyhow::Result;
+use bstr::ByteSlice;
+use chewing::dictionary::StringTable;
 
 const PATTERNS: &[&str] = &[
     "麽", "瘔", "上麵", "前麵", "下麵", "裡麵", "裏麵", "對麵", "後麵", "市麵", "麵子",
@@ -17,7 +20,7 @@ const SKIP: &[&str] = &[
     "唔", "嘅", "咗", "喺", "佢", "乜", "咁", "啲", "嗰", "嘢", "呢個", "啲", "㗎", "喎",
 ];
 
-pub(crate) fn clean() -> Result<()> {
+pub(crate) fn clean(static_words: &Path) -> Result<()> {
     let stdin = stdin().lock();
 
     let n_threads = thread::available_parallelism()?.get();
@@ -34,6 +37,11 @@ pub(crate) fn clean() -> Result<()> {
         .map(str::trim_end)
         .filter(|l| !l.is_empty())
         .collect();
+
+    // 常用/次常用國字標準字體表
+    // imported from https://github.com/ButTaiwan/cjktables
+    let edu_standard = StringTable::from_lines(&include_bytes!("edu_standard.txt")[..])?;
+    let string_table = StringTable::open(static_words)?;
 
     let mut patterns: Vec<&str> = PATTERNS.to_vec();
     patterns.extend(&extra_patterns);
@@ -61,7 +69,7 @@ pub(crate) fn clean() -> Result<()> {
     thread::scope(|s| {
         for _ in 0..n_threads {
             s.spawn(|| {
-                loop {
+                'clean: loop {
                     let Ok(line) = work_recv.recv() else {
                         return;
                     };
@@ -71,8 +79,18 @@ pub(crate) fn clean() -> Result<()> {
                     if skip.is_match(&line) {
                         continue;
                     }
+                    let converted = ac.replace_all(&line, &replace);
+                    for gh in converted.as_bytes().graphemes() {
+                        // If our string table has the word, but it's
+                        // not a word in the edu table 1 or table 2,
+                        // then skip the whole line.
+                        if string_table.get_wid(gh).is_some() && edu_standard.get_wid(gh).is_none()
+                        {
+                            continue 'clean;
+                        }
+                    }
                     result_send
-                        .send(ac.replace_all(&line, &replace))
+                        .send(converted)
                         .expect("unable to send output to stdout");
                 }
             });
