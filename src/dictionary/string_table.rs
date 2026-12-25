@@ -100,10 +100,22 @@ impl StringTable {
     pub fn open_txt<P: AsRef<Path>>(path: P) -> Result<StringTable, StringTableError> {
         expect_error("Failed to open text string table", || {
             let reader = BufReader::new(File::open(path)?);
+            Ok(Self::from_lines(reader)?)
+        })
+    }
+    /// Reads strings from a BufRead and constructs a StringTable.
+    pub fn from_lines<T>(reader: T) -> Result<StringTable, StringTableError>
+    where
+        T: BufRead,
+    {
+        expect_error("Failed to read text string table", || {
             let mut builder = StringTableBuilder::new();
             for io in reader.lines() {
                 let line = io?;
-                builder.insert(line.trim());
+                let line = line.trim();
+                if !line.is_empty() {
+                    builder.insert(line);
+                }
             }
             Ok(builder.build())
         })
@@ -306,9 +318,17 @@ impl StringTableBuilder {
     }
 }
 
-// 64-bit FNV1a hash, returns the hash in two halfs
+// splitmix64 finalizer: full avalanche on 64 bits
+#[inline(always)]
+fn mix64(mut z: u64) -> u64 {
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    z ^ (z >> 31)
+}
+
+/// 64-bit FNV1a with splitmix64 finalizer, returned as (h1, h2).
 #[inline]
-fn fnv1a_64(bytes: &[u8], seed: u64) -> (u32, u32) {
+fn fnv1a_mix64(bytes: &[u8], seed: u64) -> (u32, u32) {
     const FNV_OFFSET: u64 = 0xcbf29ce484222325;
     const FNV_PRIME: u64 = 0x100000001b3;
 
@@ -316,7 +336,9 @@ fn fnv1a_64(bytes: &[u8], seed: u64) -> (u32, u32) {
     for &b in bytes {
         hash = (hash ^ (b as u64)).wrapping_mul(FNV_PRIME);
     }
-    ((hash >> 32) as u32, hash as u32)
+
+    let h = mix64(hash ^ seed);
+    ((h >> 32) as u32, h as u32)
 }
 
 // CHD perfect hash table, but without compression
@@ -387,11 +409,8 @@ impl Chd {
 
         // Phase 1: Partition keys into buckets using h1
         for key in keys {
-            let (h1, mut h2) = fnv1a_64(key.as_ref().as_bytes(), seed as u64);
-            // h2 must be non-zero (or odd) so step size is valid
-            if h2 == 0 || h2 % 2 == 0 {
-                h2 = h2.wrapping_add(1);
-            }
+            let (h1, mut h2) = fnv1a_mix64(key.as_ref().as_bytes(), seed as u64);
+            h2 |= 1;
             let b_idx = (h1 as usize) % num_buckets;
             buckets[b_idx].keys.push(KeyHash { h1, h2 });
         }
@@ -441,10 +460,8 @@ impl Chd {
     /// Looks up a key and returns its unique index in `0..num_keys`.
     #[inline]
     pub(crate) fn lookup(&self, key: &str) -> usize {
-        let (h1, mut h2) = fnv1a_64(key.as_bytes(), self.seed as u64);
-        if h2 == 0 || h2 % 2 == 0 {
-            h2 = h2.wrapping_add(1);
-        }
+        let (h1, mut h2) = fnv1a_mix64(key.as_bytes(), self.seed as u64);
+        h2 |= 1;
         let b_idx = (h1 as usize) % self.num_buckets;
         let d = self.displacements[b_idx] as u32;
         (h1.wrapping_add(d.wrapping_mul(h2)) as usize) % self.num_keys
