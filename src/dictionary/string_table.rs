@@ -1,7 +1,8 @@
 use std::{
-    collections::BTreeMap,
+    collections::HashMap,
     fmt::Debug,
     fs::File,
+    hash::{BuildHasher, Hasher},
     io::{BufRead, BufReader, Read, Write},
     path::Path,
 };
@@ -29,7 +30,7 @@ struct StringTableInnerRo {
 #[derive(Default)]
 struct StringTableInnerMut {
     vec: Vec<String>,
-    map: BTreeMap<String, u32>,
+    map: HashMap<String, u32, FnvHasher>,
 }
 
 impl Debug for StringTable {
@@ -69,7 +70,7 @@ impl StringTable {
             },
             inner_mut: StringTableInnerMut {
                 vec: vec![],
-                map: BTreeMap::new(),
+                map: HashMap::default(),
             },
         }
     }
@@ -319,7 +320,6 @@ impl StringTableBuilder {
 }
 
 // splitmix64 finalizer: full avalanche on 64 bits
-#[inline(always)]
 fn mix64(mut z: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
@@ -327,18 +327,42 @@ fn mix64(mut z: u64) -> u64 {
 }
 
 /// 64-bit FNV1a with splitmix64 finalizer, returned as (h1, h2).
-#[inline]
 fn fnv1a_mix64(bytes: &[u8], seed: u64) -> (u32, u32) {
+    let mut hasher = FnvHasher::new(seed);
+    hasher.write(bytes);
+    let h = hasher.finish();
+    ((h >> 32) as u32, h as u32)
+}
+
+#[derive(Default)]
+struct FnvHasher(u64);
+
+impl BuildHasher for FnvHasher {
+    type Hasher = FnvHasher;
+    fn build_hasher(&self) -> Self::Hasher {
+        FnvHasher::new(0)
+    }
+}
+
+impl FnvHasher {
     const FNV_OFFSET: u64 = 0xcbf29ce484222325;
     const FNV_PRIME: u64 = 0x100000001b3;
-
-    let mut hash = FNV_OFFSET ^ seed;
-    for &b in bytes {
-        hash = (hash ^ (b as u64)).wrapping_mul(FNV_PRIME);
+    fn new(seed: u64) -> FnvHasher {
+        FnvHasher(Self::FNV_OFFSET ^ seed)
     }
+}
 
-    let h = mix64(hash ^ seed);
-    ((h >> 32) as u32, h as u32)
+impl Hasher for FnvHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        let mut hash = self.0;
+        for &b in bytes {
+            hash = (hash ^ (b as u64)).wrapping_mul(Self::FNV_PRIME);
+        }
+        self.0 = hash;
+    }
+    fn finish(&self) -> u64 {
+        mix64(self.0 ^ 0)
+    }
 }
 
 // CHD perfect hash table, but without compression
