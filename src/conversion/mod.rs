@@ -461,9 +461,7 @@ impl PartialOrd for OrderedF64 {
 
 impl Ord for OrderedF64 {
     fn cmp(&self, other: &Self) -> Ordering {
-        // total_cmp is a total order over every f64 bit pattern (incl. ±inf, NaN),
-        // so Eq/Ord invariants hold and the heap can never panic on comparison.
-        self.0.total_cmp(&other.0)
+        self.0.partial_cmp(&other.0).unwrap_or(Ordering::Equal)
     }
 }
 

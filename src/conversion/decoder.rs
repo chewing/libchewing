@@ -144,17 +144,20 @@ impl Decoder {
         let (hist_prob, user_pref) = (w2.hist_prob, w2.user_pref);
         // Linear interpolation base unigram and history unigram
         let p_uni = log10_sum_exp(
-            LOG10_LAMBDA_BASE_UNIGRAM + self.lm.unigram(wid2),
-            LOG10_LAMBDA_HIST_UNIGRAM + hist_prob,
+            LOG10_LAMBDA_BASE_UNIGRAM.algebraic_add(self.lm.unigram(wid2)),
+            LOG10_LAMBDA_HIST_UNIGRAM.algebraic_add(hist_prob),
         );
         let p_bi = log10_sum_exp(
-            LOG10_LAMBDA_BASE_BIGRAM + self.lm.bigram(wid1, wid2),
-            LOG10_LAMBDA_HIST_BIGRAM + ctx.hist.bigram(wid1, wid2),
+            LOG10_LAMBDA_BASE_BIGRAM.algebraic_add(self.lm.bigram(wid1, wid2)),
+            LOG10_LAMBDA_HIST_BIGRAM.algebraic_add(ctx.hist.bigram(wid1, wid2)),
         );
         // Linear interpolation unigram and bigram
         let bigram_weight = self.lambda.log10();
-        let unigram_weight = (1.0 - self.lambda).log10();
-        let mixed = log10_sum_exp(bigram_weight + p_bi, unigram_weight + p_uni);
+        let unigram_weight = 1.0f64.algebraic_sub(self.lambda).log10();
+        let mixed = log10_sum_exp(
+            bigram_weight.algebraic_add(p_bi),
+            unigram_weight.algebraic_add(p_uni),
+        );
         let cost = -mixed;
         // If there is any user pref and >= 0, shift it by base, otherwise keep 0
         let raw_user_pref = match user_pref {
@@ -162,9 +165,14 @@ impl Decoder {
             Some(raw) => raw,
             None => 0,
         };
-        let manual_gain = raw_user_pref as f64 / 100.0;
+        let manual_gain = (raw_user_pref as f64).algebraic_div(100.0);
         let corr_bonus = correction_bonus(w1, w2, cost);
-        cost - MANUAL_BOOST_FACTOR * w2.src.len().max(1) as f64 * manual_gain - corr_bonus
+        cost.algebraic_sub(
+            MANUAL_BOOST_FACTOR
+                .algebraic_mul(w2.src.len().max(1) as f64)
+                .algebraic_mul(manual_gain),
+        )
+        .algebraic_sub(corr_bonus)
     }
 }
 
@@ -172,11 +180,11 @@ impl Decoder {
 fn correction_bonus(w1: &Candidate, w2: &Candidate, cost: f64) -> f64 {
     let mut bonus = 0.0;
     if w2.corr.lefts.contains(&w1.wid) {
-        bonus = EXACT_BONUS * w2.src.len().max(1) as f64;
+        bonus = EXACT_BONUS.algebraic_mul(w2.src.len().max(1) as f64);
     } else if w1.corr.rights.contains(&w2.wid) {
-        bonus = EXACT_BONUS * w1.src.len().max(1) as f64;
+        bonus = EXACT_BONUS.algebraic_mul(w1.src.len().max(1) as f64);
     } else if w2.corr.global {
-        bonus = GLOBAL_BONUS * w2.src.len().max(1) as f64;
+        bonus = GLOBAL_BONUS.algebraic_mul(w2.src.len().max(1) as f64);
     }
     if bonus > 0.0 {
         bonus = bonus.max(cost);
@@ -192,11 +200,15 @@ const LOG10_LAMBDA_BASE_BIGRAM: f64 = -0.30103;
 const EXACT_BONUS: f64 = 10.0;
 const GLOBAL_BONUS: f64 = 5.0;
 
-#[inline]
+#[inline(always)]
 fn log10_sum_exp(a: f64, b: f64) -> f64 {
     let hi = a.max(b);
     let lo = a.min(b);
-    hi + (1.0 + 10f64.powf(lo - hi)).log10()
+    10f64
+        .powf(lo.algebraic_sub(hi))
+        .algebraic_add(1.0)
+        .log10()
+        .algebraic_add(hi)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

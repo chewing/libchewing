@@ -25,7 +25,7 @@ pub(crate) fn eval(search_path: &str, model_bin: &str, alpha: f64, verbose: bool
     )?;
     let lm = StaticLm::open(
         sp.find_file(model_bin).context("find static_lm.bin")?,
-        LoadMode::Lazy,
+        LoadMode::Eager,
     )?;
     let history_dict = UserHistory::new();
     let user_dict = UserDict::new();
