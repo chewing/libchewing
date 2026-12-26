@@ -560,6 +560,7 @@
 個
 于右任
 於
+證
 
 # Imported from OpenCC
 # https://github.com/BYVoid/OpenCC/blob/1a06fa49541db0e24bebd6a314e4500957b28ad2/data/dictionary/STCharacters.txt
