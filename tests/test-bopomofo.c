@@ -545,11 +545,11 @@ void test_select_candidate_sorted()
     ChewingContext *ctx;
 
     static const char *CAND1[] = {
-        "妙", "廟", "玅", "庿", "庙", "繆", "謬",
+        "妙", "廟", "玅", "庙", "庿", "繆", "謬",
     };
 
     static const char *CAND2[] = {
-        "廟", "妙", "玅", "庿", "庙", "繆", "謬",
+        "廟", "妙", "玅", "庙", "庿", "繆", "謬",
     };
 
     clean_userphrase();
@@ -2118,6 +2118,7 @@ void test_KB_HSU()
     start_testcase(ctx);
 
     chewing_set_KBType(ctx, KB_HSU);
+    chewing_config_set_int(ctx, "chewing.sort_candidates_by_frequency", 1);
 
     type_keystroke_by_string(ctx, "cen kxjen jn dgshnfbkj");
     ok_preedit_buffer(ctx, "\xE6\x96\xB0\xE9\x85\xB7\xE9\x9F\xB3\xE7\x9C\x9F\xE7\x9A\x84\xE5\xBE\x88\xE6\xA3\x92"
@@ -2142,7 +2143,7 @@ void test_KB_HSU()
     ok_bopomofo_buffer(ctx, "\xE3\x84\x8D" /* ㄍ */ );
     type_keystroke_by_string(ctx, " "); /* convert "ㄍ" to "ㄜ" */
     ok_bopomofo_buffer(ctx, "");
-    ok_preedit_buffer(ctx, "ㄜ");
+    ok_preedit_buffer(ctx, "痾");
     chewing_clean_preedit_buf(ctx);
 
     type_keystroke_by_string(ctx, "n");
@@ -2156,7 +2157,7 @@ void test_KB_HSU()
     ok_bopomofo_buffer(ctx, "\xE3\x84\x8E" /* ㄎ */ );
     type_keystroke_by_string(ctx, " "); /* convert "ㄎ" to "ㄤ" */
     ok_bopomofo_buffer(ctx, "");
-    ok_preedit_buffer(ctx, "ㄤ");
+    ok_preedit_buffer(ctx, "腌");
     chewing_clean_preedit_buf(ctx);
 
     type_keystroke_by_string(ctx, "l");
@@ -2444,7 +2445,7 @@ void test_KB_ET26()
     ok_bopomofo_buffer(ctx, "\xE3\x84\x86" /* ㄆ */ );
     type_keystroke_by_string(ctx, "f"); /* convert "ㄆ" to "ㄡ" */
     ok_bopomofo_buffer(ctx, "");
-    ok_preedit_buffer(ctx, "\xE5\x90\xBD" /* 吽 */);
+    ok_preedit_buffer(ctx, "齵");
     chewing_clean_preedit_buf(ctx);
 
     type_keystroke_by_string(ctx, "m");
@@ -2465,14 +2466,14 @@ void test_KB_ET26()
     ok_bopomofo_buffer(ctx, "\xE3\x84\x8A" /* ㄊ */ );
     type_keystroke_by_string(ctx, " "); /* convert "ㄊ" to "ㄤ" */
     ok_bopomofo_buffer(ctx, "");
-    ok_preedit_buffer(ctx, "ㄤ");
+    ok_preedit_buffer(ctx, "腌");
     chewing_clean_preedit_buf(ctx);
 
     type_keystroke_by_string(ctx, "l");
     ok_bopomofo_buffer(ctx, "\xE3\x84\x8C" /* ㄌ */ );
     type_keystroke_by_string(ctx, " "); /* convert "ㄌ" to "ㄥ" */
     ok_bopomofo_buffer(ctx, "");
-    ok_preedit_buffer(ctx, "ㄥ");
+    ok_preedit_buffer(ctx, "鞥");
     chewing_clean_preedit_buf(ctx);
 
     type_keystroke_by_string(ctx, "h");
