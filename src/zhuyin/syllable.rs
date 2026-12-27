@@ -4,7 +4,7 @@ use std::{
     fmt::{Debug, Display, Write},
     hash::Hash,
     num::NonZeroU16,
-    ops::{Deref, Shl},
+    ops::Deref,
     slice,
     str::FromStr,
 };
@@ -178,7 +178,7 @@ impl Debug for Syllable {
 
 #[allow(clippy::unusual_byte_groupings)]
 impl Syllable {
-    const EMPTY_PATTERN: u16 = 0b1000000_00_0000_000;
+    const EMPTY_PATTERN: u16 = 0xC000;
     const EMPTY: Syllable = Syllable {
         value: match NonZeroU16::new(Self::EMPTY_PATTERN) {
             Some(v) => v,
@@ -195,7 +195,7 @@ impl Syllable {
     }
     /// Returns the initial part of the syllable.
     pub const fn initial(&self) -> Option<Bopomofo> {
-        let index = (self.value.get() & 0b0111111_00_0000_000) >> 9;
+        let index = (self.value.get() >> 9) & 0b11111;
         if index == 0 {
             None
         } else {
@@ -204,7 +204,7 @@ impl Syllable {
     }
     /// Returns the medial part of the syllable.
     pub const fn medial(&self) -> Option<Bopomofo> {
-        let index = (self.value.get() & 0b0000000_11_0000_000) >> 7;
+        let index = (self.value.get() >> 7) & 0b11;
         if index == 0 {
             None
         } else {
@@ -213,7 +213,7 @@ impl Syllable {
     }
     /// Returns the rime part of the syllable.
     pub const fn rime(&self) -> Option<Bopomofo> {
-        let index = (self.value.get() & 0b0000000_00_1111_000) >> 3;
+        let index = (self.value.get() >> 3) & 0b1111;
         if index == 0 {
             None
         } else {
@@ -222,7 +222,7 @@ impl Syllable {
     }
     /// Returns the tone of the syllable.
     pub const fn tone(&self) -> Option<Bopomofo> {
-        let index = self.value.get() & 0b0000000_00_0000_111;
+        let index = self.value.get() & 0b111;
         if index == 0 {
             None
         } else {
@@ -274,19 +274,19 @@ impl Syllable {
         self.value.get() == Syllable::EMPTY.value.get()
     }
     /// Returns whether the syllable has an initial.
-    pub fn has_initial(&self) -> bool {
+    pub const fn has_initial(&self) -> bool {
         self.initial().is_some()
     }
     /// Returns whether the syllable has a medial
-    pub fn has_medial(&self) -> bool {
+    pub const fn has_medial(&self) -> bool {
         self.medial().is_some()
     }
     /// Returns whether the syllable has a rime.
-    pub fn has_rime(&self) -> bool {
+    pub const fn has_rime(&self) -> bool {
         self.rime().is_some()
     }
     /// Returns whether the syllable has a tone.
-    pub fn has_tone(&self) -> bool {
+    pub const fn has_tone(&self) -> bool {
         self.tone().is_some()
     }
     /// Returns whether the syllable partially matches another syllable.
@@ -311,6 +311,14 @@ impl Syllable {
     ///
     /// The data layout used:
     ///
+    /// - initial: bits 2-6 (5 bits)
+    /// - medial: bits 7-8 (2 bits)
+    /// - rimes: bits 9-12 (4 bits)
+    /// - tones: bits 13-15 (3 bits)
+    ///
+    /// This encoding is used in external storage so changing the layout
+    /// will be a breaking change.
+    ///
     /// ```text
     ///  0                   1
     ///  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5
@@ -323,13 +331,13 @@ impl Syllable {
         self.value.get()
     }
     /// Combines the current syllable with a new sound.
-    pub fn update(&mut self, bopomofo: Bopomofo) {
+    pub const fn update(&mut self, bopomofo: Bopomofo) {
         let orig = self.value.get();
         let value = match bopomofo.kind() {
-            BopomofoKind::Initial => (orig & 0b0000000_11_1111_111) | bopomofo.index().shl(9),
-            BopomofoKind::Medial => (orig & 0b0111111_00_1111_111) | bopomofo.index().shl(7),
-            BopomofoKind::Rime => (orig & 0b0111111_11_0000_111) | bopomofo.index().shl(3),
-            BopomofoKind::Tone => (orig & 0b0111111_11_1111_000) | bopomofo.index(),
+            BopomofoKind::Initial => (orig & 0b0000000_11_1111_111) | (bopomofo.index() << 9),
+            BopomofoKind::Medial => (orig & 0b0011111_00_1111_111) | (bopomofo.index() << 7),
+            BopomofoKind::Rime => (orig & 0b0011111_11_0000_111) | (bopomofo.index() << 3),
+            BopomofoKind::Tone => (orig & 0b0011111_11_1111_000) | bopomofo.index(),
         };
         self.value = NonZeroU16::new(value).unwrap();
     }
@@ -350,7 +358,7 @@ impl Syllable {
         None
     }
     /// Resets the syllable to empty.
-    pub fn clear(&mut self) {
+    pub const fn clear(&mut self) {
         *self = Syllable::EMPTY
     }
 }
@@ -421,7 +429,7 @@ impl Display for Syllable {
 /// A syllable builder can be used to construct syllables at compile time.
 #[derive(Debug)]
 pub struct SyllableBuilder {
-    value: u16,
+    value: Syllable,
     step: u8,
 }
 
@@ -435,7 +443,7 @@ impl SyllableBuilder {
     /// Creates a new syllable builder.
     pub const fn new() -> SyllableBuilder {
         SyllableBuilder {
-            value: Syllable::EMPTY_PATTERN,
+            value: Syllable::EMPTY,
             step: 0,
         }
     }
@@ -447,60 +455,51 @@ impl SyllableBuilder {
     ) -> Result<SyllableBuilder, BuildSyllableError> {
         match bopomofo.kind() {
             BopomofoKind::Initial => {
-                if self.value & 0b0111111_00_0000_000 != 0 {
+                if self.value.has_initial() {
                     return Err(BuildSyllableError::multiple_initials());
                 }
                 if self.step > 0 {
                     return Err(BuildSyllableError::incorrect_order());
                 }
                 self.step = 1;
-                self.value &= 0b0000000_11_1111_111;
-                self.value |= (bopomofo as u16 + 1) << 9;
+                self.value.update(bopomofo);
             }
             BopomofoKind::Medial => {
-                if self.value & 0b0000000_11_0000_000 != 0 {
+                if self.value.has_medial() {
                     return Err(BuildSyllableError::multiple_medials());
                 }
                 if self.step > 1 {
                     return Err(BuildSyllableError::incorrect_order());
                 }
                 self.step = 2;
-                self.value &= 0b0111111_00_1111_111;
-                self.value |= (bopomofo as u16 - 20) << 7;
+                self.value.update(bopomofo);
             }
             BopomofoKind::Rime => {
-                if self.value & 0b0000000_00_1111_000 != 0 {
+                if self.value.has_rime() {
                     return Err(BuildSyllableError::multiple_rimes());
                 }
                 if self.step > 2 {
                     return Err(BuildSyllableError::incorrect_order());
                 }
                 self.step = 3;
-                self.value &= 0b0111111_11_0000_111;
-                self.value |= (bopomofo as u16 - 23) << 3;
+                self.value.update(bopomofo);
             }
             BopomofoKind::Tone => {
-                if self.value & 0b0000000_00_0000_111 != 0 {
+                if self.value.has_tone() {
                     return Err(BuildSyllableError::multiple_tones());
                 }
                 if self.step > 3 {
                     return Err(BuildSyllableError::incorrect_order());
                 }
                 self.step = 4;
-                self.value &= 0b0111111_11_1111_000;
-                self.value |= bopomofo as u16 - 36;
+                self.value.update(bopomofo);
             }
         };
         Ok(self)
     }
     /// Builds the syllable.
     pub const fn build(self) -> Syllable {
-        Syllable {
-            value: match NonZeroU16::new(self.value) {
-                Some(v) => v,
-                None => unreachable!(),
-            },
-        }
+        self.value
     }
 }
 
