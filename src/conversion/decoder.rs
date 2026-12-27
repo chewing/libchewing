@@ -236,10 +236,12 @@ where
     // layers[p]: up to k-best (cost, tid) prefixes ending at p with a surface.
     let mut layers: Vec<Vec<(Candidate, BinaryHeap<KEntry>)>> = vec![vec![]; len + 1];
 
+    // TODO: avoid using beginning of sentence marker for now because the correction
+    // module causes bad decoding quality.
     let beg = Edge::beginning();
     trails.push((0, &beg));
     layers[0].push((
-        Candidate::beginning(),
+        Candidate::unknown(),
         BinaryHeap::from([KEntry {
             cost: OrderedF64(0.0),
             tid: 0,
@@ -456,7 +458,7 @@ mod test {
         assert_eq!(
             vec![Hypothesis {
                 candidates: vec![Candidate {
-                    wid: WordId::BOS,
+                    wid: WordId::UNKNOWN,
                     ..Default::default()
                 },],
                 cost: 0.0

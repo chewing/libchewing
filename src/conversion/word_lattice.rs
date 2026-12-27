@@ -27,7 +27,7 @@ impl Edge {
     pub(crate) fn beginning() -> Self {
         Edge {
             end: 0,
-            cand: Candidate::beginning(),
+            cand: Candidate::unknown(),
         }
     }
 }
