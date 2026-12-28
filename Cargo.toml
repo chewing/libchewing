@@ -40,7 +40,7 @@ tempfile = "3.10.1"
 
 [dependencies]
 bstr = { workspace = true }
-der = { version = "0.7.7", features = ["std"] }
+der = { version = "0.8.0", features = ["std"] }
 log = { workspace = true }
 scoped-error = "0.1.5"
 

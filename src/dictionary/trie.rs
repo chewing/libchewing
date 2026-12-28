@@ -395,7 +395,7 @@ impl Trie {
 }
 
 fn context_specific<T: EncodeValue + Tagged>(
-    tag_number: u8,
+    tag_number: u32,
     tag_mode: TagMode,
     value: &T,
 ) -> ContextSpecificRef<'_, T> {
@@ -407,7 +407,7 @@ fn context_specific<T: EncodeValue + Tagged>(
 }
 
 fn context_specific_opt<T: EncodeValue + Tagged>(
-    tag_number: u8,
+    tag_number: u32,
     tag_mode: TagMode,
     value: &Option<T>,
 ) -> Option<ContextSpecificRef<'_, T>> {
@@ -429,15 +429,17 @@ impl FixedTag for DictionaryInfoRef<'_> {
 }
 
 impl<'a> DecodeValue<'a> for DictionaryInfoRef<'a> {
+    type Error = der::Error;
+
     fn decode_value<R: Reader<'a>>(reader: &mut R, header: der::Header) -> der::Result<Self> {
-        reader.read_nested(header.length, |reader| {
+        reader.read_nested(header.length(), |reader| {
             let name = reader.decode()?;
             let copyright = reader.decode()?;
             let license = reader.decode()?;
             let version = reader.decode()?;
             let software = reader.decode()?;
             let _raw_usage = reader
-                .context_specific(TagNumber::N0, TagMode::Explicit)?
+                .context_specific(TagNumber(0), TagMode::Explicit)?
                 .unwrap_or(0);
             // consume the remaining unknown data
             let _ = reader.read_slice(reader.remaining_len());
@@ -479,7 +481,7 @@ impl EncodeValue for DictionaryInfoRef<'_> {
 
 struct TrieFileRef<'a> {
     info: DictionaryInfoRef<'a>,
-    index: OctetStringRef<'a>,
+    index: &'a OctetStringRef,
     phrase_seq: PhraseSeqRef<'a>,
 }
 
@@ -490,12 +492,14 @@ struct PhraseSeqRef<'a> {
 impl<'a> Sequence<'a> for TrieFileRef<'a> {}
 
 impl<'a> DecodeValue<'a> for TrieFileRef<'a> {
+    type Error = der::Error;
+
     fn decode_value<R: Reader<'a>>(reader: &mut R, header: der::Header) -> der::Result<Self> {
-        reader.read_nested(header.length, |reader| {
+        reader.read_nested(header.length(), |reader| {
             let magic: Utf8StringRef<'_> = reader.decode()?;
             let version: u8 = reader.decode()?;
             if magic.as_str() != "CHEW" || version != DICT_FORMAT_VERSION {
-                return Err(ErrorKind::Value { tag: header.tag }.at(reader.position()));
+                return Err(ErrorKind::Value { tag: header.tag() }.at(reader.position()));
             }
             let info = reader.decode()?;
             let index = reader.decode()?;
@@ -535,11 +539,13 @@ impl FixedTag for Phrase {
 }
 
 impl<'a> DecodeValue<'a> for Phrase {
+    type Error = der::Error;
+
     fn decode_value<R: Reader<'a>>(reader: &mut R, header: der::Header) -> der::Result<Self> {
-        reader.read_nested(header.length, |reader| {
+        reader.read_nested(header.length(), |reader| {
             let phrase: Utf8StringRef<'_> = reader.decode()?;
             let freq = reader.decode()?;
-            let last_used = reader.context_specific(TagNumber::N0, TagMode::Implicit)?;
+            let last_used = reader.context_specific(TagNumber(0), TagMode::Implicit)?;
             // consume the remaining unknown data
             let _ = reader.read_slice(reader.remaining_len());
             Ok(Phrase {
@@ -581,9 +587,11 @@ impl EncodeValue for PhraseSeqRef<'_> {
 }
 
 impl<'a> DecodeValue<'a> for PhraseSeqRef<'a> {
+    type Error = der::Error;
+
     fn decode_value<R: Reader<'a>>(reader: &mut R, header: der::Header) -> der::Result<Self> {
-        reader.read_nested(header.length, |reader| {
-            let der_bytes = reader.read_slice(header.length)?;
+        reader.read_nested(header.length(), |reader| {
+            let der_bytes = reader.read_slice(header.length())?;
             Ok(Self { der_bytes })
         })
     }
