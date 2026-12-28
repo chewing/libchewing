@@ -92,6 +92,7 @@ pub struct EditorOptions {
     pub character_form: CharacterForm,
     pub user_phrase_add_dir: UserPhraseAddDirection,
     pub conversion_engine: ConversionEngineKind,
+    pub auto_fullwidth_symbols: bool,
     pub enable_fullwidth_toggle_key: bool,
     pub sort_candidates_by_frequency: bool,
     pub auto_snapshot_selections: bool,
@@ -118,6 +119,7 @@ impl Default for EditorOptions {
             character_form: CharacterForm::Halfwidth,
             user_phrase_add_dir: UserPhraseAddDirection::Forward,
             conversion_engine: ConversionEngineKind::ChewingEngine,
+            auto_fullwidth_symbols: true,
             enable_fullwidth_toggle_key: true,
             sort_candidates_by_frequency: false,
             auto_snapshot_selections: false,
@@ -1558,10 +1560,12 @@ impl State for Entering {
                         if !ev.has_modifiers() && KeyBehavior::Absorb == shared.syl.key_press(ev) {
                             return self.start_enter_syllable();
                         }
-                        if let Some(sym) = special_symbol_input(ev.ksym.to_unicode()) {
-                            shared.insert_grapheme(sym);
-                            shared.snapshot(0);
-                            return self.spin_absorb();
+                        if shared.options.auto_fullwidth_symbols {
+                            if let Some(sym) = special_symbol_input(ev.ksym.to_unicode()) {
+                                shared.insert_grapheme(sym);
+                                shared.snapshot(0);
+                                return self.spin_absorb();
+                            }
                         }
                         if ev.ksym.is_unicode() {
                             return Transition::Spin(shared.input_char(ev.ksym.to_unicode()));
@@ -2636,6 +2640,59 @@ mod tests {
         );
         assert!(editor.syllable_buffer().is_empty());
         assert_eq!("！冊，", editor.display());
+    }
+
+    #[test]
+    fn editing_chinese_mode_input_special_symbol_disabled() {
+        let mut builder = StringTableBuilder::new();
+        builder.insert("冊");
+        let string_table = builder.build();
+        let mut dict_builder = StaticDictBuilder::new();
+        dict_builder.insert(
+            &[syl![bpmf::C, bpmf::E, bpmf::TONE4]],
+            StaticDictEntry {
+                wid: string_table.get_wid("冊").unwrap(),
+                variant: WordVariant::Primary,
+            },
+        );
+        let dict = dict_builder.build();
+        let mut editor = EditorBuilder::new()
+            .string_table(string_table)
+            .static_dict(dict)
+            .build();
+
+        editor.set_editor_options(|opt| {
+            opt.auto_fullwidth_symbols = false;
+            opt.auto_commit_symbols = false;
+        });
+
+        let keys = [
+            map_ascii(&QWERTY_MAP, b'!'),
+            map_ascii(&QWERTY_MAP, b'h'),
+            map_ascii(&QWERTY_MAP, b'k'),
+            map_ascii(&QWERTY_MAP, b'4'),
+            map_ascii(&QWERTY_MAP, b'<'),
+            map_ascii(&QWERTY_MAP, b'['),
+        ];
+
+        let key_behaviors: Vec<_> = keys
+            .iter()
+            .map(|&key| editor.process_keyevent(key))
+            .collect();
+
+        assert_eq!(
+            vec![
+                EditorKeyBehavior::Absorb,
+                EditorKeyBehavior::Absorb,
+                EditorKeyBehavior::Absorb,
+                EditorKeyBehavior::Absorb,
+                EditorKeyBehavior::Absorb,
+                EditorKeyBehavior::Absorb,
+            ],
+            key_behaviors
+        );
+        assert!(editor.syllable_buffer().is_empty());
+        assert_eq!("!冊<[", editor.display());
     }
 
     #[test]

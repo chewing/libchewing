@@ -37,6 +37,8 @@ What's New in libchewing 0.14.0 (unreleased)
   - editor: support new option `chewing.auto_commit_symbols` (default on) to
     control the auto commit behavior when preedit buffer is empty and input is
     a symbol.
+  - editor: support new option `chewing.auto_fullwidth_symbols` (default on) to
+    control the symbol key conversion to fullwdith symbols, e.g. [] to 「」.
   - editor: max preedit buffer length has been raised to 250.
   - editor: now typing Enter while composing bopomofo will directly output the
     bopomofo symbols.

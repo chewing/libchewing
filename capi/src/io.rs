@@ -374,6 +374,7 @@ pub unsafe extern "C" fn chewing_config_has_option(
             | "chewing.space_is_select_key"
             | "chewing.cycle_first_n_selects"
             | "chewing.conversion_engine"
+            | "chewing.auto_fullwidth_symbols"
             | "chewing.enable_fullwidth_toggle_key"
             | "chewing.sort_candidates_by_frequency"
             | "chewing.auto_snapshot_selections"
@@ -434,6 +435,7 @@ pub unsafe extern "C" fn chewing_config_get_int(
             ConversionEngineKind::ChewingEngine => CHEWING_CONVERSION_ENGINE,
             ConversionEngineKind::FuzzyChewingEngine => FUZZY_CHEWING_CONVERSION_ENGINE,
         },
+        "chewing.auto_fullwidth_symbols" => option.auto_fullwidth_symbols as c_int,
         "chewing.enable_fullwidth_toggle_key" => option.enable_fullwidth_toggle_key as c_int,
         "chewing.sort_candidates_by_frequency" => option.sort_candidates_by_frequency as c_int,
         "chewing.auto_snapshot_selections" => option.auto_snapshot_selections as c_int,
@@ -555,6 +557,10 @@ pub unsafe extern "C" fn chewing_config_set_int(
                 FUZZY_CHEWING_CONVERSION_ENGINE => ConversionEngineKind::FuzzyChewingEngine,
                 _ => return ERROR,
             }
+        }
+        "chewing.auto_fullwidth_symbols" => {
+            ensure_bool!(value);
+            options.auto_fullwidth_symbols = value > 0;
         }
         "chewing.enable_fullwidth_toggle_key" => {
             ensure_bool!(value);
